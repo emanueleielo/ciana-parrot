@@ -121,7 +121,7 @@ gateway:
 #   tier: "lite"            # Model tier for emotion analysis (must exist in model_router.tiers)
 
 claude_code:
-  enabled: true
+  enabled: true                                      # Requires channels.telegram.allowed_users (refused on an open bot)
   bridge_url: "http://host.docker.internal:9842"    # Host gateway for Claude Code execution
   bridge_token: "${CC_BRIDGE_TOKEN}"                 # Auth token (must match gateway)
   projects_dir: "/app/.claude-projects"              # Mounted read-only from host ~/.claude/projects

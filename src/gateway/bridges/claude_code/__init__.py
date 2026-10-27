@@ -15,6 +15,15 @@ async def setup_bridge(config, channel) -> None:
     if not config.claude_code.enabled:
         return
 
+    # Claude Code runs arbitrary commands on the host. Never expose it on
+    # an open bot: require an explicit Telegram allowlist.
+    if not config.channels.telegram.allowed_users:
+        logger.error(
+            "Claude Code mode disabled: channels.telegram.allowed_users is empty. "
+            "Set it to your Telegram user ID to enable /cc."
+        )
+        return
+
     # Lazy import to avoid circular deps: handler → channel → __init__
     from ....channels.telegram.handlers.claude_code import ClaudeCodeHandler
 

@@ -5,7 +5,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from src.gateway.bridges.claude_code import setup_bridge
-from src.config import AppConfig, ClaudeCodeConfig
+from src.config import AppConfig, ChannelsConfig, ClaudeCodeConfig, TelegramChannelConfig
+
+_ALLOWED = ChannelsConfig(telegram=TelegramChannelConfig(allowed_users=["123"]))
 
 
 class TestSetupBridge:
@@ -30,6 +32,7 @@ class TestSetupBridge:
         MockBridge.return_value = mock_bridge_instance
 
         config = AppConfig(
+            channels=_ALLOWED,
             claude_code=ClaudeCodeConfig(
                 enabled=True,
                 state_file=str(tmp_path / "s.json"),
@@ -49,6 +52,7 @@ class TestSetupBridge:
         MockBridge.return_value = mock_bridge_instance
 
         config = AppConfig(
+            channels=_ALLOWED,
             claude_code=ClaudeCodeConfig(
                 enabled=True,
                 state_file=str(tmp_path / "s.json"),
@@ -60,3 +64,18 @@ class TestSetupBridge:
         mock_bridge_instance.check_available.assert_awaited_once()
         # Handler is still registered even when bridge is unavailable
         mock_channel.register_mode_handler.assert_called_once()
+
+    @pytest.mark.asyncio
+    @patch("src.gateway.bridges.claude_code.ClaudeCodeBridge")
+    async def test_empty_allowlist_refuses_to_register(self, MockBridge, tmp_path):
+        config = AppConfig(
+            claude_code=ClaudeCodeConfig(
+                enabled=True,
+                state_file=str(tmp_path / "s.json"),
+                projects_dir=str(tmp_path / "p"),
+            ),
+        )
+        mock_channel = MagicMock()
+        await setup_bridge(config, mock_channel)
+        MockBridge.assert_not_called()
+        mock_channel.register_mode_handler.assert_not_called()
