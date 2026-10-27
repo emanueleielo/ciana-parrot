@@ -14,9 +14,11 @@ from telegram import (
 )
 from telegram.ext import (
     Application,
+    ApplicationHandlerStop,
     CallbackQueryHandler,
     CommandHandler,
     MessageHandler,
+    TypeHandler,
     filters,
     ContextTypes,
 )
@@ -59,6 +61,7 @@ class TelegramChannel(AbstractChannel):
 
     def __init__(self, config: TelegramChannelConfig):
         self._token = config.token
+        self._allowed_users: frozenset[str] = frozenset(str(u) for u in config.allowed_users)
         self._app: Application | None = None
         self._callback = None
         self._seen_updates: set[int] = set()
@@ -98,6 +101,10 @@ class TelegramChannel(AbstractChannel):
             handler = factory(self._app, self.send)
             self._mode_handlers.append(handler)
 
+        # Allowlist gate: runs before every other handler (group -1), so
+        # commands, callbacks and mode handlers (e.g. /cc) are all covered.
+        self._app.add_handler(TypeHandler(Update, self._enforce_allowlist), group=-1)
+
         # Register handlers
         self._app.add_handler(CommandHandler("start", self._cmd_start))
         self._app.add_handler(CommandHandler("help", self._cmd_help))
@@ -133,6 +140,30 @@ class TelegramChannel(AbstractChannel):
 
         await self._app.updater.start_polling(allowed_updates=Update.ALL_TYPES)
         logger.info("Telegram channel started")
+
+    def is_user_allowed(self, user_id: str) -> bool:
+        """Check the channel allowlist (empty = allow all)."""
+        if not self._allowed_users:
+            return True
+        return user_id in self._allowed_users
+
+    async def _enforce_allowlist(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Drop updates from users not in ``allowed_users``.
+
+        Raising ApplicationHandlerStop prevents every later handler group
+        from seeing the update.
+        """
+        user = update.effective_user
+        user_id = str(user.id) if user else ""
+        if self.is_user_allowed(user_id):
+            return
+        logger.warning("Dropped update from unauthorized Telegram user: %s", user_id or "unknown")
+        if update.callback_query:
+            try:
+                await update.callback_query.answer("Not authorized")
+            except telegram.error.TelegramError:
+                pass
+        raise ApplicationHandlerStop
 
     async def stop(self) -> None:
         """Stop Telegram polling and drain active tasks."""

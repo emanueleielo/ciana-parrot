@@ -581,3 +581,73 @@ class TestMediaHelpers:
         channel._app.bot.send_message.assert_called()
         text_arg = channel._app.bot.send_message.call_args[1]["text"]
         assert "empty" in text_arg.lower() or "failed" in text_arg.lower()
+
+
+# ---------------------------------------------------------------------------
+# TestAllowlistGate
+# ---------------------------------------------------------------------------
+
+class TestAllowlistGate:
+    """The channel-level gate must cover every update type, including /cc."""
+
+    def _channel(self, allowed):
+        cfg = TelegramChannelConfig(enabled=True, token="t", allowed_users=allowed)
+        return TelegramChannel(cfg)
+
+    @pytest.mark.asyncio
+    async def test_empty_allowlist_allows_everyone(self):
+        ch = self._channel([])
+        update = _make_update(user_id=999)
+        await ch._enforce_allowlist(update, MagicMock())  # does not raise
+
+    @pytest.mark.asyncio
+    async def test_allowed_user_passes(self):
+        ch = self._channel([123])
+        update = _make_update(user_id=123)
+        await ch._enforce_allowlist(update, MagicMock())
+
+    @pytest.mark.asyncio
+    async def test_unauthorized_user_stops_handlers(self):
+        from telegram.ext import ApplicationHandlerStop
+        ch = self._channel(["123"])
+        update = _make_update(text="/cc", user_id=999)
+        update.callback_query = None
+        with pytest.raises(ApplicationHandlerStop):
+            await ch._enforce_allowlist(update, MagicMock())
+
+    @pytest.mark.asyncio
+    async def test_unauthorized_callback_is_answered(self):
+        from telegram.ext import ApplicationHandlerStop
+        ch = self._channel(["123"])
+        update = _make_update(user_id=999)
+        update.callback_query = MagicMock()
+        update.callback_query.answer = AsyncMock()
+        with pytest.raises(ApplicationHandlerStop):
+            await ch._enforce_allowlist(update, MagicMock())
+        update.callback_query.answer.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_update_without_user_is_dropped(self):
+        from telegram.ext import ApplicationHandlerStop
+        ch = self._channel(["123"])
+        update = _make_update()
+        update.effective_user = None
+        update.callback_query = None
+        with pytest.raises(ApplicationHandlerStop):
+            await ch._enforce_allowlist(update, MagicMock())
+
+    @pytest.mark.asyncio
+    async def test_gate_registered_before_all_handlers(self):
+        from telegram.ext import TypeHandler
+        ch = self._channel(["123"])
+        app = MagicMock()
+        app.initialize = AsyncMock()
+        app.start = AsyncMock()
+        app.bot.set_my_commands = AsyncMock()
+        app.updater.start_polling = AsyncMock()
+        with patch("src.channels.telegram.channel.Application") as mock_app_cls:
+            mock_app_cls.builder.return_value.token.return_value.build.return_value = app
+            await ch.start()
+        first = app.add_handler.call_args_list[0]
+        assert isinstance(first.args[0], TypeHandler)
+        assert first.kwargs.get("group") == -1
