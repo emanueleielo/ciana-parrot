@@ -1,35 +1,6 @@
 """Tests for WorkspaceShellBackend — allowlisted execution."""
 
-import subprocess
-import sys
-from unittest.mock import patch, MagicMock
-
 import pytest
-
-# Mock deepagents before importing backend
-_mock_deepagents = MagicMock()
-_mock_backends = MagicMock()
-_mock_protocol = MagicMock()
-sys.modules.setdefault("deepagents", _mock_deepagents)
-sys.modules.setdefault("deepagents.backends", _mock_backends)
-sys.modules.setdefault("deepagents.backends.protocol", _mock_protocol)
-
-# Provide ExecuteResponse and SandboxBackendProtocol as simple classes
-from dataclasses import dataclass
-
-
-@dataclass
-class _FakeExecuteResponse:
-    output: str = ""
-    exit_code: int = 0
-    truncated: bool = False
-
-
-_mock_protocol.ExecuteResponse = _FakeExecuteResponse
-_mock_protocol.SandboxBackendProtocol = type("SandboxBackendProtocol", (), {})
-_mock_backends.FilesystemBackend = type("FilesystemBackend", (), {
-    "__init__": lambda self, **kw: setattr(self, "cwd", kw.get("root_dir", ".")),
-})
 
 from src.backend import _check_allowed
 

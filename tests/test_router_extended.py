@@ -126,7 +126,7 @@ class TestLogMessage:
         )
         router._log_message("telegram_1", "user", "hello", msg)
 
-        sessions_dir = Path(router_ext_config.agent.data_dir) / "sessions"
+        sessions_dir = Path(router_ext_config.agent.workspace) / "sessions"
         log_path = sessions_dir / "telegram_1.jsonl"
         assert log_path.exists()
 
@@ -144,7 +144,7 @@ class TestLogMessage:
         ws.mkdir()
         data = tmp_path / "data"
         data.mkdir()
-        # Deliberately do NOT create data/sessions/
+        # Deliberately do NOT create workspace/sessions/
 
         config = AppConfig(
             agent=AgentConfig(workspace=str(ws), data_dir=str(data)),
@@ -159,7 +159,7 @@ class TestLogMessage:
         )
         router._log_message("telegram_1", "user", "hi", msg)
 
-        sessions_dir = data / "sessions"
+        sessions_dir = ws / "sessions"
         assert sessions_dir.exists()
         assert (sessions_dir / "telegram_1.jsonl").exists()
 
