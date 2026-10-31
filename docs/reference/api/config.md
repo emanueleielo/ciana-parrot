@@ -260,7 +260,7 @@ class BridgeDefinition(BaseModel):
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `allowed_commands` | `list[str]` | `[]` | Command basenames allowed for this bridge |
+| `allowed_commands` | `list[str]` | `[]` | Commands allowed for this bridge (exact match on `cmd[0]`) |
 | `allowed_cwd` | `list[str]` | `[]` | Filesystem paths the bridge can use as working directories |
 
 ---

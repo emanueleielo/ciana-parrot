@@ -47,13 +47,37 @@ class TestValidateRequest:
         )
         assert ok
 
-    def test_basename_with_path(self):
-        """Command with full path should be validated by basename."""
+    def test_path_with_allowlisted_basename_rejected(self):
+        """A path whose basename is allowlisted must not pass (sandbox escape)."""
         ok, status, error = validate_request(
-            {"bridge": "apple-notes", "cmd": ["/usr/local/bin/memo", "list"]},
+            {"bridge": "apple-notes", "cmd": ["/Users/me/ciana-parrot/workspace/memo", "list"]},
             self._allowlists(),
         )
+        assert not ok
+        assert status == 403
+
+    def test_relative_path_with_allowlisted_basename_rejected(self):
+        ok, status, _ = validate_request(
+            {"bridge": "apple-notes", "cmd": ["./memo"]},
+            self._allowlists(),
+        )
+        assert not ok
+        assert status == 403
+
+    def test_full_path_allowed_when_listed_exactly(self):
+        ok, _, _ = validate_request(
+            {"bridge": "apple-notes", "cmd": ["/usr/local/bin/memo", "list"]},
+            {"apple-notes": {"/usr/local/bin/memo"}},
+        )
         assert ok
+
+    def test_cmd_must_be_list_of_strings(self):
+        for bad in ("memo list", ["memo", 1], {"0": "memo"}):
+            ok, status, _ = validate_request(
+                {"bridge": "apple-notes", "cmd": bad}, self._allowlists(),
+            )
+            assert not ok
+            assert status == 400
 
     def test_basename_with_path_disallowed(self):
         ok, status, error = validate_request(

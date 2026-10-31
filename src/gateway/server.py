@@ -78,11 +78,16 @@ def validate_request(data: dict, allowlists: dict[str, set[str]]) -> tuple[bool,
     cmd = data.get("cmd", [])
     if not cmd:
         return False, 400, "missing cmd"
+    if not isinstance(cmd, list) or not all(isinstance(a, str) for a in cmd):
+        return False, 400, "cmd must be a list of strings"
 
-    # Validate command basename against allowlist
-    cmd_basename = os.path.basename(cmd[0])
-    if cmd_basename not in allowlists[bridge]:
-        return False, 403, f"command '{cmd_basename}' not allowed for bridge '{bridge}'"
+    # cmd[0] must match an allowlist entry exactly. Matching only the
+    # basename would let a caller run any executable it can place on the
+    # host (e.g. <repo>/workspace/spogo, written from the container) just
+    # by giving it an allowlisted name. Bare names resolve via the host
+    # PATH; list a full path in allowed_commands to pin a binary.
+    if cmd[0] not in allowlists[bridge]:
+        return False, 403, f"command '{cmd[0]}' not allowed for bridge '{bridge}'"
 
     return True, 0, ""
 
@@ -144,6 +149,9 @@ class GatewayHandler(BaseHTTPRequestHandler):
 
         data = self._read_json()
         if data is None:
+            return
+        if not isinstance(data, dict):
+            self._respond(400, {"error": "request body must be a JSON object"})
             return
 
         # Validate bridge + command against allowlists

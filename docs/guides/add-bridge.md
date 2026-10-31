@@ -54,7 +54,7 @@ gateway:
 ```
 
 !!! info "How allowlists work"
-    - `allowed_commands`: The **basename** of the first element in the command array must appear in this list. For example, if `allowed_commands: ["mycli"]`, then `mycli list`, `mycli search foo`, and `/usr/local/bin/mycli status` are all allowed -- but `othercli list` is rejected.
+    - `allowed_commands`: The first element of the command array must **exactly** match an entry in this list. For example, if `allowed_commands: ["mycli"]`, then `mycli list` and `mycli search foo` are allowed (resolved via the host `PATH`) -- but `othercli list` and `/some/dir/mycli status` are rejected. Add `/usr/local/bin/mycli` to the list to allow that exact path.
     - `allowed_cwd`: If specified, any `cwd` parameter must resolve to a path under one of these directories. If omitted, the command runs without a working directory override and `cwd` requests are rejected.
 
 ---

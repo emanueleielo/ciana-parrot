@@ -140,7 +140,7 @@ flowchart LR
     end
 
     subgraph L3["3. Command Allowlist"]
-        CMD[Basename must be allowed]
+        CMD[cmd[0] must match allowlist exactly]
     end
 
     subgraph L4["4. CWD Restriction"]
@@ -155,7 +155,7 @@ flowchart LR
 ```
 
 - **HMAC token authentication**: The `GATEWAY_TOKEN` environment variable is required. Comparison uses `hmac.compare_digest()` to prevent timing attacks. The server refuses to start if no token is set.
-- **Command basename validation**: Only the basename of `cmd[0]` is checked (via `os.path.basename()`), preventing path-based bypass attempts like `/usr/bin/../bin/dangerous`.
+- **Exact command validation**: `cmd[0]` must equal an entry in `allowed_commands`. Bare names (e.g. `spogo`) resolve via the host `PATH`; a path such as `/path/to/workspace/spogo` is rejected even though its basename is allowlisted. List a full path in `allowed_commands` to pin a specific binary.
 - **CWD path traversal prevention**: The `cwd` parameter is resolved to its real path (via `os.path.realpath()`) and must be equal to or a subdirectory of one of the bridge's `allowed_cwd` entries. This prevents symlink and `../` traversal attacks.
 - **Content length limit**: Request bodies larger than 1 MB (`MAX_CONTENT_LENGTH = 1_048_576`) are rejected.
 - **Timeout capping**: Timeouts are clamped to `MAX_TIMEOUT = 600` seconds. A timeout of 0 means no limit (subprocess runs until completion).

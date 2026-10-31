@@ -46,7 +46,7 @@ TOKEN = os.environ.get("GATEWAY_TOKEN", "")
 
 ### `validate_request(data, allowlists)` {: #validate-request }
 
-Validate a request against bridge allowlists. Checks that the bridge exists and the command basename is in the allowlist.
+Validate a request against bridge allowlists. Checks that the bridge exists and `cmd[0]` exactly matches an allowlist entry.
 
 ```python
 def validate_request(data: dict, allowlists: dict[str, set[str]]) -> tuple[bool, int, str]:
@@ -59,7 +59,7 @@ def validate_request(data: dict, allowlists: dict[str, set[str]]) -> tuple[bool,
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `data` | `dict` | Request JSON with `bridge`, `cmd`, `cwd`, `timeout` |
-| `allowlists` | `dict[str, set[str]]` | Map of bridge name to allowed command basenames |
+| `allowlists` | `dict[str, set[str]]` | Map of bridge name to allowed commands |
 
 **Returns:** `(ok, http_status, error_message)`
 
@@ -68,7 +68,7 @@ def validate_request(data: dict, allowlists: dict[str, set[str]]) -> tuple[bool,
 1. `bridge` field must be present
 2. `bridge` must exist in allowlists
 3. `cmd` must be non-empty
-4. Basename of `cmd[0]` must be in the bridge's allowed commands
+4. `cmd` must be a list of strings and `cmd[0]` must exactly match one of the bridge's allowed commands
 
 ### `validate_cwd(cwd, bridge, cwd_allowlists)` {: #validate-cwd }
 

@@ -325,3 +325,14 @@ class TestTimeoutValidation:
         handler.send_response.assert_called_once_with(200)
         _, kwargs = mock_subprocess.run.call_args
         assert kwargs["timeout"] is None  # 0 = no limit (documented)
+
+
+class TestNonObjectBody:
+    @patch("src.gateway.server.TOKEN", "test-token")
+    @patch("src.gateway.server._ALLOWLISTS", {"claude-code": {"claude"}})
+    @patch("src.gateway.server.subprocess")
+    def test_json_array_body_rejected(self, mock_subprocess):
+        handler, wfile = _make_handler("POST", "/execute", body='["claude"]')
+        handler.do_POST()
+        handler.send_response.assert_called_once_with(400)
+        mock_subprocess.run.assert_not_called()

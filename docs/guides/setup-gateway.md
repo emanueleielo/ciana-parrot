@@ -159,14 +159,14 @@ The gateway implements multiple security layers:
 |-------|-----------|
 | **HMAC Token Auth** | Bearer token must match `GATEWAY_TOKEN` |
 | **Bridge Validation** | Only configured bridge names are accepted |
-| **Command Allowlist** | Only listed binary names can execute (basename check) |
+| **Command Allowlist** | Only listed binary names can execute (exact match) |
 | **CWD Restriction** | Working directory validated against `allowed_cwd` (realpath resolution prevents traversal) |
 | **Content Length** | Request body capped at 1 MB |
 | **Timeout** | Subprocess timeout capped at 600 seconds |
 | **No Shell** | Commands run via `subprocess.run(shell=False)` — no shell injection |
 
 !!! info
-    The gateway validates the **basename** of the command, not the full path. So `allowed_commands: ["git"]` allows both `git` and `/usr/bin/git`.
+    The gateway matches `cmd[0]` **exactly**. `allowed_commands: ["git"]` allows `git` (resolved via the host `PATH`) but not `/usr/bin/git` or any other path ending in `git`; add the full path to the list if you need it.
 
 ## How the Agent Uses It
 
