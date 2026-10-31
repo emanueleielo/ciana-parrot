@@ -15,17 +15,29 @@ from .channels.telegram import TelegramChannel
 
 logger = logging.getLogger(__name__)
 
+# Third-party loggers that log full request URLs at INFO. The Telegram Bot
+# API puts the bot token in the URL path (https://api.telegram.org/bot<TOKEN>/...),
+# so at INFO these would write the token to the logs on every poll.
+_NOISY_URL_LOGGERS = ("httpx", "httpcore")
+
+
+def configure_logging(level: str) -> None:
+    """Configure root logging and keep secret-bearing URLs out of the logs."""
+    logging.basicConfig(
+        level=getattr(logging, level, logging.INFO),
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
+    for name in _NOISY_URL_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
+
 
 async def main() -> None:
     # Load config
     config = load_config()
 
     # Logging
-    logging.basicConfig(
-        level=getattr(logging, config.logging.level, logging.INFO),
-        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S",
-    )
+    configure_logging(config.logging.level)
     logger.info("CianaParrot starting...")
 
     # Initialize bridge availability for skill filtering
