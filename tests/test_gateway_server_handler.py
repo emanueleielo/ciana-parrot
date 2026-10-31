@@ -211,9 +211,25 @@ class TestReadJson:
 
 
 class TestCwdValidation:
-    def test_no_cwd_always_allowed(self):
-        ok, _ = validate_cwd(None, "claude-code", {})
+    def test_no_cwd_allowed_without_cwd_allowlist(self):
+        ok, _ = validate_cwd(None, "spotify", {})
         assert ok is True
+
+    def test_no_cwd_rejected_when_allowlist_configured(self, tmp_path):
+        """Omitting cwd must not bypass allowed_cwd (falls back to gateway cwd)."""
+        ok, error = validate_cwd(None, "claude-code", {"claude-code": [str(tmp_path)]})
+        assert ok is False
+        assert "required" in error
+
+    def test_missing_dir_under_allowed_rejected(self, tmp_path):
+        ok, error = validate_cwd(str(tmp_path / "missing"), "claude-code",
+                                 {"claude-code": [str(tmp_path)]})
+        assert ok is False
+        assert "not an existing directory" in error
+
+    def test_non_string_cwd_rejected(self, tmp_path):
+        ok, _ = validate_cwd(123, "claude-code", {"claude-code": [str(tmp_path)]})
+        assert ok is False
 
     def test_cwd_rejected_when_no_allowlist(self):
         ok, error = validate_cwd("/etc", "spotify", {})

@@ -97,16 +97,26 @@ def validate_cwd(cwd: str | None, bridge: str, cwd_allowlists: dict[str, list[st
 
     Returns (ok, error_message). If ok is True, error_message is unused.
     """
+    allowed_dirs = cwd_allowlists.get(bridge, [])
+
     if not cwd:
+        # A bridge restricted by allowed_cwd must not fall back to the
+        # gateway's own working directory (the repo checkout).
+        if allowed_dirs:
+            return False, f"cwd is required for bridge '{bridge}' (allowed_cwd is configured)"
         return True, ""
 
-    allowed_dirs = cwd_allowlists.get(bridge, [])
+    if not isinstance(cwd, str):
+        return False, "cwd must be a string"
+
     if not allowed_dirs:
         return False, f"cwd not allowed for bridge '{bridge}' (no allowed_cwd configured)"
 
     real_cwd = os.path.realpath(cwd)
     for allowed in allowed_dirs:
         if real_cwd == allowed or real_cwd.startswith(allowed + os.sep):
+            if not os.path.isdir(real_cwd):
+                return False, f"cwd '{cwd}' is not an existing directory"
             return True, ""
 
     return False, f"cwd '{cwd}' is not under any allowed directory for bridge '{bridge}'"

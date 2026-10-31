@@ -72,7 +72,7 @@ gateway:
 | Field | Type | Description |
 |-------|------|-------------|
 | `allowed_commands` | `list[str]` | Binary names the agent can execute (e.g., `["git", "npm"]`) |
-| `allowed_cwd` | `list[str]` | Directories the command can run in (empty = no restriction) |
+| `allowed_cwd` | `list[str]` | Directories the command can run in. If set, every request must pass a `cwd` under one of them. If empty, requests may not set `cwd` at all |
 
 ### Example Bridges
 

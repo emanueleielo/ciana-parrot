@@ -65,7 +65,7 @@ The gateway runs on the host machine as a standalone Python process (`make gatew
 |-------|------|----------|-------------|
 | `bridge` | string | Yes | Bridge name matching a key in `config.gateway.bridges` |
 | `cmd` | list[string] | Yes | Command as a list of arguments (not a shell string) |
-| `cwd` | string | No | Working directory on the host. Validated against bridge's `allowed_cwd` |
+| `cwd` | string | Required if the bridge has `allowed_cwd` | Working directory on the host. Must be an existing directory under one of the bridge's `allowed_cwd` entries |
 | `timeout` | number | No | Subprocess timeout in seconds. `0` = no limit (None). Capped at 600s |
 
 ### Response Format
@@ -114,7 +114,7 @@ flowchart TD
     H -->|Yes| J{Command in allowlist?}
     J -->|No| K[403 Command not allowed]
     J -->|Yes| L{CWD provided?}
-    L -->|No| M[Skip CWD check]
+    L -->|No| M[OK only if bridge has no allowed_cwd]
     L -->|Yes| N{CWD under allowed_cwd?}
     N -->|No| O[403 CWD not allowed]
     N -->|Yes| M
@@ -156,7 +156,7 @@ flowchart LR
 
 - **HMAC token authentication**: The `GATEWAY_TOKEN` environment variable is required. Comparison uses `hmac.compare_digest()` to prevent timing attacks. The server refuses to start if no token is set.
 - **Exact command validation**: `cmd[0]` must equal an entry in `allowed_commands`. Bare names (e.g. `spogo`) resolve via the host `PATH`; a path such as `/path/to/workspace/spogo` is rejected even though its basename is allowlisted. List a full path in `allowed_commands` to pin a specific binary.
-- **CWD path traversal prevention**: The `cwd` parameter is resolved to its real path (via `os.path.realpath()`) and must be equal to or a subdirectory of one of the bridge's `allowed_cwd` entries. This prevents symlink and `../` traversal attacks.
+- **CWD path traversal prevention**: The `cwd` parameter is resolved to its real path (via `os.path.realpath()`) and must be an existing directory equal to or under one of the bridge's `allowed_cwd` entries. This prevents symlink and `../` traversal attacks. For bridges with `allowed_cwd`, omitting `cwd` is rejected (otherwise the command would run in the gateway's own working directory).
 - **Content length limit**: Request bodies larger than 1 MB (`MAX_CONTENT_LENGTH = 1_048_576`) are rejected.
 - **Timeout capping**: Timeouts are clamped to `MAX_TIMEOUT = 600` seconds. A timeout of 0 means no limit (subprocess runs until completion).
 - **No shell execution**: Commands are executed via `subprocess.run()` with `shell=False` and a command list, preventing shell injection.
