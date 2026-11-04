@@ -101,6 +101,15 @@ class TestIsDueCron:
         task = {"type": "cron", "value": "*/5 * * * *", "last_run": None}
         assert scheduler._is_due(task, now) is True
 
+    def test_never_run_waits_for_first_slot_after_creation(self, scheduler):
+        """A daily 09:00 cron created at 15:00 must not fire at 15:00."""
+        task = {
+            "type": "cron", "value": "0 9 * * *", "last_run": None,
+            "created_at": "2025-06-01T15:00:00+00:00",
+        }
+        assert scheduler._is_due(task, datetime(2025, 6, 1, 15, 1, tzinfo=timezone.utc)) is False
+        assert scheduler._is_due(task, datetime(2025, 6, 2, 9, 0, tzinfo=timezone.utc)) is True
+
     def test_cron_due(self, scheduler):
         now = datetime(2025, 6, 1, 12, 10, tzinfo=timezone.utc)
         task = {

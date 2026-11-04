@@ -132,10 +132,13 @@ class Scheduler:
             return (now - last).total_seconds() >= interval
 
         elif task["type"] == "cron":
-            if not last_run:
-                return True
+            # First run: next cron slot after creation, not "right now".
+            # Otherwise "0 9 * * *" created at 15:00 fires immediately.
+            base = last_run or task.get("created_at")
+            if not base:
+                return True  # legacy task without created_at
             try:
-                last = _ensure_utc(datetime.fromisoformat(last_run))
+                last = _ensure_utc(datetime.fromisoformat(base))
                 cron = croniter(task["value"], last)
                 next_run = _ensure_utc(cron.get_next(datetime))
                 return now >= next_run
