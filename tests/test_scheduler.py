@@ -335,6 +335,29 @@ class TestExecuteTask:
     """Tests for Scheduler._execute_task()."""
 
     @pytest.mark.asyncio
+    async def test_sets_chat_context_for_nested_schedule_task(self, tmp_path):
+        """schedule_task called by the agent during a run targets the same chat."""
+        from src.tools import cron
+        from src.tools.cron import init_cron_tools
+
+        config = AppConfig(scheduler=SchedulerConfig(data_file=str(tmp_path / "tasks.json")))
+        init_cron_tools(config.scheduler)
+        seen = {}
+
+        async def _ainvoke(*args, **kwargs):
+            seen["channel"] = cron._current_channel.get()
+            seen["chat_id"] = cron._current_chat_id.get()
+            return {"messages": [MagicMock(type="ai", content="ok", tool_calls=[])]}
+
+        agent = MagicMock()
+        agent.ainvoke = _ainvoke
+        sched = Scheduler(agent, config, channels={})
+        task = {"id": "ctx1", "prompt": "p", "type": "once", "value": "2020-01-01T00:00:00",
+                "channel": "telegram", "chat_id": "789"}
+        await asyncio.create_task(sched._execute_task(task))
+        assert seen == {"channel": "telegram", "chat_id": "789"}
+
+    @pytest.mark.asyncio
     async def test_success_sends_to_channel(self, mock_agent, tmp_path):
         """Successful execution sends the result to the correct channel/chat."""
         from src.tools.cron import init_cron_tools

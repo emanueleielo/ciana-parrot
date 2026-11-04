@@ -10,7 +10,7 @@ from croniter import croniter
 
 from .agent_response import extract_agent_response
 from .config import AppConfig
-from .tools.cron import get_tasks_lock
+from .tools.cron import get_tasks_lock, set_current_context
 from .tools.model_router import set_active_tier, reset_active_tier
 
 logger = logging.getLogger(__name__)
@@ -160,6 +160,13 @@ class Scheduler:
                 if tier:
                     set_active_tier(tier)
                     logger.info("Task %s: active tier set to '%s'", task["id"], tier)
+
+                # Let schedule_task calls made during this run (e.g. "remind
+                # me again tomorrow") inherit the originating chat; without
+                # this they are saved with channel/chat_id None and their
+                # results are discarded.
+                if task.get("channel") and task.get("chat_id"):
+                    set_current_context(task["channel"], task["chat_id"])
 
                 thread_id = f"scheduler_{task['id']}"
                 result = await self._agent.ainvoke(
