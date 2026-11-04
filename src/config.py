@@ -276,8 +276,10 @@ def load_config(path: str = "config.yaml") -> AppConfig:
         raw = yaml.safe_load(f) or {}
 
     # Merge local override if present
+    # is_file(), not exists(): docker-compose bind-mounts ./config.local.yaml
+    # and creates an empty *directory* on the host when the file is missing.
     local_path = config_path.with_name("config.local.yaml")
-    if local_path.exists():
+    if local_path.is_file():
         with open(local_path) as f:
             local_raw = yaml.safe_load(f) or {}
         raw = _deep_merge(raw, local_raw)

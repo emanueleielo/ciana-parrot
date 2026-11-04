@@ -509,6 +509,14 @@ class TestLoadConfig:
         assert cfg.model_router.default_tier == "lite"
         assert cfg.model_router.tiers["lite"].model == "gpt-4o-mini"
 
+    def test_local_override_directory_ignored(self, tmp_path):
+        """docker compose creates config.local.yaml as a dir when it is missing."""
+        cfg_file = tmp_path / "config.yaml"
+        cfg_file.write_text("agent:\n  workspace: /base\n")
+        (tmp_path / "config.local.yaml").mkdir()
+        cfg = load_config(str(cfg_file))
+        assert cfg.agent.workspace == "/base"
+
     def test_no_local_override(self, tmp_path):
         """Without config.local.yaml, load_config works as before."""
         cfg_file = tmp_path / "config.yaml"
