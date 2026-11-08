@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import re
 import shlex
 import subprocess
 import uuid
@@ -24,6 +26,34 @@ ALLOWED_COMMANDS = frozenset({
     "wc", "sort", "uniq", "tr", "cut",  # Text processing (on piped data)
     "base64", "sha256sum", "md5sum",    # Encoding/hashing
 })
+
+
+# Env vars declared by loaded skills via ``requires_env`` (registered by
+# src.middleware). Only these are expanded in execute() arguments.
+_skill_env_vars: set[str] = set()
+
+_ENV_REF_RE = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
+
+
+def register_skill_env_vars(names) -> None:
+    """Allow ``$NAME`` / ``${NAME}`` expansion in execute() for these vars."""
+    _skill_env_vars.update(str(n) for n in names)
+
+
+def _expand_skill_env(arg: str) -> str:
+    """Expand references to skill-declared env vars in a single argument.
+
+    execute() runs with shell=False, so ``curl -H "Authorization: Bearer
+    $GH_TOKEN"`` (the form every API skill documents) would otherwise send
+    the literal string ``$GH_TOKEN``. Other variables (gateway token, bot
+    token, LLM keys) are left untouched.
+    """
+    def _sub(m: re.Match) -> str:
+        name = m.group(1) or m.group(2)
+        if name in _skill_env_vars and name in os.environ:
+            return os.environ[name]
+        return m.group(0)
+    return _ENV_REF_RE.sub(_sub, arg)
 
 
 class WorkspaceShellBackend(SandboxBackendProtocol, FilesystemBackend):
@@ -55,6 +85,8 @@ class WorkspaceShellBackend(SandboxBackendProtocol, FilesystemBackend):
             cmd_list = shlex.split(command)
         except ValueError:
             return ExecuteResponse(output="Error: malformed command.", exit_code=1)
+        # Never expand the command itself: the allowlist was checked on it.
+        cmd_list = cmd_list[:1] + [_expand_skill_env(a) for a in cmd_list[1:]]
 
         try:
             result = subprocess.run(

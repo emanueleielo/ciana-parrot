@@ -8,6 +8,8 @@ import yaml
 
 import deepagents.middleware.skills as _skills_mod
 
+from .backend import register_skill_env_vars
+
 logger = logging.getLogger(__name__)
 
 _original_parse = _skills_mod._parse_skill_metadata
@@ -59,6 +61,7 @@ def _check_env_requirements(requires, skill_name):
             ", ".join(missing),
         )
         return False
+    register_skill_env_vars(requires)
     return True
 
 
