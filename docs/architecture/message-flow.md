@@ -260,7 +260,7 @@ flowchart TD
 
 ### 9. Session Logging
 
-Every user message and agent response is logged as JSONL to `data/sessions/{thread_id}.jsonl`:
+Every user message and agent response is logged as JSONL to `workspace/sessions/{thread_id}.jsonl`:
 
 ```json
 {"role": "user", "content": "What's the weather?", "ts": "2026-02-24T14:30:00+00:00", "channel": "telegram", "user_id": "123456"}

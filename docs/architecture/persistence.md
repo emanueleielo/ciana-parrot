@@ -11,13 +11,13 @@ graph TB
         SC[session_counters.json]
         ST[scheduled_tasks.json]
         CC[cc_user_states.json]
-        SL[sessions/]
     end
 
     subgraph Workspace["workspace/ directory"]
         ID[IDENTITY.md]
         AG[AGENT.md]
         MEM[MEMORY.md]
+        SL[sessions/]
         SK[skills/]
         HOST[host/]
     end
@@ -90,7 +90,7 @@ The checkpointer is passed to the agent via `create_deep_agent(checkpointer=chec
 
 ## Session Logs
 
-**Directory**: `data/sessions/`
+**Directory**: `workspace/sessions/` (inside the agent's workspace, so the agent can read past conversations)
 **Format**: JSONL (one JSON object per line)
 **Filename**: `{thread_id}.jsonl`
 
