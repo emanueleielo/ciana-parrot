@@ -18,8 +18,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY src/ src/
 COPY config.yaml .
 
-# Own everything by app user
-RUN chown -R app:app /app
+# Only the home dir itself is writable by app (pip --user, caches).
+# Application code stays root-owned: the agent can run python in this
+# container, and must not be able to rewrite the bot's own source.
+RUN chown app:app /app
 
 USER app
 
