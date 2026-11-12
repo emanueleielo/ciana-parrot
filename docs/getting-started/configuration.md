@@ -108,7 +108,7 @@ channels:
 | `enabled` | `true` | Enable or disable the Telegram channel. |
 | `token` | -- | Telegram bot token from [@BotFather](https://t.me/BotFather). |
 | `trigger` | `@Ciana` | Prefix required in group chats. Messages in DMs always trigger a response regardless of this setting. |
-| `allowed_users` | `[]` | List of allowed Telegram user IDs. An empty list allows everyone. |
+| `allowed_users` | `[]` | List of allowed Telegram user IDs. An empty list allows everyone to chat, and disables `/cc` (Claude Code mode). **Set this before enabling the host gateway.** |
 
 !!! tip "Finding your Telegram user ID"
     Send a message to [@userinfobot](https://t.me/userinfobot) on Telegram to get your numeric user ID.

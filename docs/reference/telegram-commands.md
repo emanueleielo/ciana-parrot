@@ -51,7 +51,11 @@ channels:
     allowed_users: ["123456789", "987654321"]
 ```
 
-Empty list = allow all users.
+The check runs before every handler (messages, commands, inline buttons, `/cc`), so updates from other users are dropped without being processed.
+
+Empty list = allow all users for regular chat. Claude Code mode (`/cc`) is **disabled** while the list is empty, because it runs commands on your host.
+
+Send a message to [@userinfobot](https://t.me/userinfobot) to get your numeric user ID.
 
 ## Session Management
 
