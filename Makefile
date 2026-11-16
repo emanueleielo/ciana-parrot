@@ -1,4 +1,4 @@
-.PHONY: build up down logs restart shell test gateway docs docs-build
+.PHONY: build up down logs restart shell test gateway docs docs-build lock
 
 build:
 	docker compose build
@@ -37,3 +37,7 @@ docs-build:
 	@if [ ! -d ".venv" ]; then python3 -m venv .venv; fi
 	@.venv/bin/pip install -q --upgrade -r requirements-docs.txt
 	@.venv/bin/mkdocs build
+
+# Re-resolve pinned versions after editing requirements.txt (needs uv)
+lock:
+	uv pip compile requirements.txt --python-version 3.13 --python-platform linux -o constraints.txt

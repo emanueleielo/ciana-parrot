@@ -10,9 +10,10 @@ RUN groupadd -r app && useradd -r -g app -d /app -s /sbin/nologin app
 
 WORKDIR /app
 
-# Python dependencies (cached unless requirements.txt changes)
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Python dependencies (cached unless requirements/constraints change).
+# constraints.txt pins the full resolved tree so rebuilds are reproducible.
+COPY requirements.txt constraints.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -c constraints.txt
 
 # Application code
 COPY src/ src/
