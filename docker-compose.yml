@@ -2,6 +2,12 @@ services:
   cianaparrot:
     build: .
     restart: unless-stopped
+    # The agent can run python/curl in this container: give it no Linux
+    # capabilities and forbid privilege escalation (setuid binaries).
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     env_file: .env
     extra_hosts:
       - "host.docker.internal:host-gateway"
