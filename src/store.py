@@ -5,6 +5,8 @@ import logging
 from pathlib import Path
 from typing import Any, Optional
 
+from .utils import atomic_write_text
+
 logger = logging.getLogger(__name__)
 
 
@@ -47,7 +49,6 @@ class JsonStore:
 
     def _save(self) -> None:
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            self._path.write_text(json.dumps(self._data, indent=2))
+            atomic_write_text(self._path, json.dumps(self._data, indent=2))
         except OSError as e:
             logger.warning("Could not save %s: %s", self._path, e)

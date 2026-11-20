@@ -11,6 +11,7 @@ from pathlib import Path
 from langchain_core.tools import tool
 
 from ..config import SchedulerConfig
+from ..utils import atomic_write_text
 
 logger = logging.getLogger(__name__)
 
@@ -58,10 +59,7 @@ def _load_tasks() -> list[dict]:
 
 
 def _save_tasks(tasks: list[dict]) -> None:
-    path = Path(_data_file)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w") as f:
-        json.dump(tasks, f, indent=2)
+    atomic_write_text(_data_file, json.dumps(tasks, indent=2))
 
 
 @tool

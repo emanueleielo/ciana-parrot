@@ -12,6 +12,7 @@ from .agent_response import extract_agent_response
 from .config import AppConfig
 from .tools.cron import get_tasks_lock, set_current_context
 from .tools.model_router import set_active_tier, reset_active_tier
+from .utils import atomic_write_text
 
 logger = logging.getLogger(__name__)
 
@@ -96,8 +97,7 @@ class Scheduler:
                     due_tasks.append(dict(task))  # snapshot for execution
 
             if modified:
-                with open(path, "w") as f:
-                    json.dump(tasks, f, indent=2)
+                atomic_write_text(path, json.dumps(tasks, indent=2))
 
         # Execute due tasks in parallel, outside the lock
         for task in due_tasks:

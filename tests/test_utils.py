@@ -60,3 +60,29 @@ class TestTruncateText:
         assert "line1" in result
         assert "line2" in result
         assert "more lines" in result
+
+
+class TestAtomicWriteText:
+    def test_writes_and_replaces(self, tmp_path):
+        from src.utils import atomic_write_text
+        p = tmp_path / "sub" / "f.json"
+        atomic_write_text(p, "one")
+        atomic_write_text(p, "two")
+        assert p.read_text() == "two"
+        assert [x.name for x in p.parent.iterdir()] == ["f.json"]  # no temp leftovers
+
+    def test_failure_keeps_previous_content(self, tmp_path, monkeypatch):
+        import os
+        import pytest
+        from src.utils import atomic_write_text
+        p = tmp_path / "f.json"
+        p.write_text("original")
+
+        def boom(*a, **kw):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(os, "replace", boom)
+        with pytest.raises(OSError):
+            atomic_write_text(p, "new")
+        assert p.read_text() == "original"
+        assert [x.name for x in tmp_path.iterdir()] == ["f.json"]
