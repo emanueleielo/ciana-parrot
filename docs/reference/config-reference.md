@@ -399,6 +399,7 @@ The host gateway system allows the agent (running inside Docker) to execute comm
 | `enabled` | `bool` | `false` | Enable the gateway system |
 | `url` | `str?` | `None` | Gateway URL from Docker's perspective |
 | `token` | `str?` | `None` | Bearer auth token |
+| `host` | `str` | `"0.0.0.0"` | Address the gateway server binds to (host side). `"127.0.0.1"` keeps it off the LAN where Docker can reach the host loopback (Docker Desktop) |
 | `port` | `int` | `9842` | Gateway server listen port (host side) |
 | `default_timeout` | `int` | `30` | Default subprocess timeout in seconds |
 | `bridges` | `dict[str, BridgeDefinition]` | `{}` | Per-bridge command and directory allowlists |

@@ -59,6 +59,7 @@ gateway:
   enabled: true
   url: "http://host.docker.internal:9842"  # Docker → host
   token: "${GATEWAY_TOKEN}"
+  host: "0.0.0.0"   # bind address; "127.0.0.1" keeps the gateway off the LAN (Docker Desktop)
   port: 9842
   default_timeout: 30
   bridges:

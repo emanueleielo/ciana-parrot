@@ -190,6 +190,10 @@ class GatewayConfig(BaseModel):
     enabled: bool = False
     url: Optional[str] = None
     token: Optional[str] = None
+    # Address the host-side gateway server binds to. The default keeps the
+    # historical behaviour (all interfaces); use "127.0.0.1" where the
+    # container can reach the host loopback (e.g. Docker Desktop).
+    host: str = "0.0.0.0"
     port: int = 9842
     default_timeout: int = 30
     bridges: dict[str, BridgeDefinition] = Field(default_factory=dict)

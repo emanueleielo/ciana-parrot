@@ -238,10 +238,14 @@ class TestGatewayConfig:
         cfg = GatewayConfig()
         assert cfg.enabled is False
         assert cfg.url is None
+        assert cfg.host == "0.0.0.0"
         assert cfg.port == 9842
         assert cfg.token is None
         assert cfg.default_timeout == 30
         assert cfg.bridges == {}
+
+    def test_host_configurable(self):
+        assert GatewayConfig(host="127.0.0.1").host == "127.0.0.1"
 
     def test_url_empty_to_none(self):
         cfg = GatewayConfig(url="")

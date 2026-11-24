@@ -38,6 +38,7 @@ try:
         pass
     from src.config import load_config
     _cfg = load_config()
+    HOST = _cfg.gateway.host
     PORT = _cfg.gateway.port
     TOKEN = _cfg.gateway.token or ""
     DEFAULT_TIMEOUT = _cfg.gateway.default_timeout
@@ -54,6 +55,7 @@ except Exception as e:
     sys.stderr.write(f"[gateway] WARNING: Failed to load config ({e}), using env-var fallback\n")
     traceback.print_exc(file=sys.stderr)
     _cfg = None
+    HOST = os.environ.get("GATEWAY_HOST", "0.0.0.0")
     PORT = int(os.environ.get("GATEWAY_PORT", os.environ.get("CC_BRIDGE_PORT", "9842")))
     TOKEN = os.environ.get("GATEWAY_TOKEN", os.environ.get("CC_BRIDGE_TOKEN", ""))
     DEFAULT_TIMEOUT = 30
@@ -356,11 +358,11 @@ if __name__ == "__main__":
                          "The gateway requires authentication to prevent unauthorized access.\n")
         sys.exit(1)
 
-    print(f"Host gateway on 0.0.0.0:{PORT}")
+    print(f"Host gateway on {HOST}:{PORT}")
     print(f"Bridges: {', '.join(_ALLOWLISTS.keys()) or '(none)'}")
     print(f"Avatar SSE: {'enabled' if _AVATAR_ENABLED else 'disabled'}")
     print("Auth: enabled")
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), GatewayHandler)
+    server = ThreadingHTTPServer((HOST, PORT), GatewayHandler)
     server.daemon_threads = True
 
     stop = threading.Event()
