@@ -352,3 +352,17 @@ class TestNonObjectBody:
         handler.do_POST()
         handler.send_response.assert_called_once_with(400)
         mock_subprocess.run.assert_not_called()
+
+
+class TestNonUtf8Output:
+    @patch("src.gateway.server.TOKEN", "test-token")
+    @patch("src.gateway.server._ALLOWLISTS", {"b": {"sh"}})
+    @patch("src.gateway.server._CWD_ALLOWLISTS", {})
+    def test_invalid_utf8_output_is_replaced_not_500(self):
+        body = {"bridge": "b", "cmd": ["sh", "-c", "printf 'ok\\377'"], "timeout": 5}
+        handler, wfile = _make_handler("POST", "/execute", body=body)
+        handler.do_POST()
+        handler.send_response.assert_called_once_with(200)
+        data = json.loads(wfile.getvalue())
+        assert data["stdout"].startswith("ok")
+        assert data["returncode"] == 0

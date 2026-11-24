@@ -198,7 +198,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
 
         try:
             result = subprocess.run(
-                cmd, capture_output=True, text=True,
+                cmd, capture_output=True, text=True, errors="replace",
                 cwd=effective_cwd, timeout=effective_timeout, env=env,
             )
             self._respond(200, {
