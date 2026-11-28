@@ -366,3 +366,80 @@ class TestNonUtf8Output:
         data = json.loads(wfile.getvalue())
         assert data["stdout"].startswith("ok")
         assert data["returncode"] == 0
+
+
+class TestAvatarAccess:
+    """The avatar page and its SSE stream need the derived avatar key."""
+
+    def _sse_handler(self, path, headers=None):
+        handler, _ = _make_handler("GET", path, headers=headers or {})
+        # End the SSE loop after the first write.
+        handler.wfile = MagicMock()
+        handler.wfile.write.side_effect = BrokenPipeError
+        return handler
+
+    @patch("src.gateway.server.TOKEN", "test-token")
+    @patch("src.gateway.server._AVATAR_ENABLED", True)
+    def test_sse_without_key_rejected(self):
+        handler, wfile = _make_handler("GET", "/avatar/events")
+        handler.do_GET()
+        handler.send_response.assert_called_once_with(401)
+
+    @patch("src.gateway.server.TOKEN", "test-token")
+    @patch("src.gateway.server._AVATAR_ENABLED", True)
+    def test_sse_with_wrong_key_rejected(self):
+        handler, wfile = _make_handler("GET", "/avatar/events?key=nope")
+        handler.do_GET()
+        handler.send_response.assert_called_once_with(401)
+
+    @patch("src.gateway.server.TOKEN", "test-token")
+    @patch("src.gateway.server._AVATAR_ENABLED", True)
+    def test_sse_with_query_key_streams(self):
+        from src.gateway.server import avatar_key
+        handler = self._sse_handler(f"/avatar/events?key={avatar_key('test-token')}")
+        handler.do_GET()
+        handler.send_response.assert_called_once_with(200)
+
+    @patch("src.gateway.server.TOKEN", "test-token")
+    @patch("src.gateway.server._AVATAR_ENABLED", True)
+    def test_sse_with_cookie_streams(self):
+        from src.gateway.server import avatar_key
+        handler = self._sse_handler(
+            "/avatar/events", {"Cookie": f"avatar_key={avatar_key('test-token')}"})
+        handler.do_GET()
+        handler.send_response.assert_called_once_with(200)
+
+    @patch("src.gateway.server.TOKEN", "")
+    @patch("src.gateway.server._AVATAR_ENABLED", True)
+    def test_sse_rejected_when_no_token_configured(self):
+        from src.gateway.server import avatar_key
+        handler, _ = _make_handler("GET", f"/avatar/events?key={avatar_key('')}")
+        handler.do_GET()
+        handler.send_response.assert_called_once_with(401)
+
+    @patch("src.gateway.server.TOKEN", "test-token")
+    def test_page_sets_cookie_for_valid_key(self, tmp_path):
+        from src.gateway.server import avatar_key
+        page = tmp_path / "avatar.html"
+        page.write_text("<html></html>")
+        key = avatar_key("test-token")
+        with patch("src.gateway.server._AVATAR_HTML", str(page)):
+            handler, wfile = _make_handler("GET", f"/avatar?key={key}")
+            handler.do_GET()
+        handler.send_response.assert_called_once_with(200)
+        cookies = [c.args[1] for c in handler.send_header.call_args_list
+                   if c.args[0] == "Set-Cookie"]
+        assert cookies and cookies[0].startswith(f"avatar_key={key};")
+        assert "HttpOnly" in cookies[0]
+        assert wfile.getvalue() == b"<html></html>"
+
+    @patch("src.gateway.server.TOKEN", "test-token")
+    def test_page_without_key_rejected(self):
+        handler, _ = _make_handler("GET", "/avatar")
+        handler.do_GET()
+        handler.send_response.assert_called_once_with(401)
+
+    def test_key_is_not_the_token(self):
+        from src.gateway.server import avatar_key
+        assert "test-token" not in avatar_key("test-token")
+        assert avatar_key("a") != avatar_key("b")

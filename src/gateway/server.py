@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 import os
@@ -11,7 +12,9 @@ import subprocess
 import sys
 import threading
 import webbrowser
+from http.cookies import CookieError, SimpleCookie
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import parse_qs, urlsplit
 
 import queue
 
@@ -63,6 +66,20 @@ except Exception as e:
     _ALLOWLISTS = {"claude-code": {"claude"}}
     _CWD_ALLOWLISTS = {}
     _AVATAR_ENABLED = False
+
+
+_AVATAR_COOKIE = "avatar_key"
+
+
+def avatar_key(token: str) -> str:
+    """Derive the read-only key that unlocks the avatar page and SSE stream.
+
+    Browsers can't send an Authorization header with EventSource, so the
+    avatar uses its own key (in the URL once, then an HttpOnly cookie). It
+    is derived from the gateway token so it is stable across restarts, yet
+    leaking it (browser history) does not reveal the token itself.
+    """
+    return hmac.new(token.encode(), b"ciana-parrot avatar view", hashlib.sha256).hexdigest()[:32]
 
 
 def validate_request(data: dict, allowlists: dict[str, set[str]]) -> tuple[bool, int, str]:
@@ -136,15 +153,16 @@ class GatewayHandler(BaseHTTPRequestHandler):
             self._respond(404, {"error": "not found"})
 
     def do_GET(self):
-        if self.path == "/health":
+        path = urlsplit(self.path).path
+        if path == "/health":
             self._respond(200, {
                 "status": "ok",
                 "bridges": list(_ALLOWLISTS.keys()),
                 "avatar": _AVATAR_ENABLED,
             })
-        elif self.path == "/avatar":
+        elif path == "/avatar":
             self._serve_avatar_page()
-        elif self.path == "/avatar/events":
+        elif path == "/avatar/events":
             self._handle_avatar_sse()
         else:
             self._respond(404, {"error": "not found"})
@@ -225,6 +243,9 @@ class GatewayHandler(BaseHTTPRequestHandler):
 
     def _serve_avatar_page(self):
         """Serve static/avatar.html — the 3D parrot avatar page."""
+        key = self._avatar_key_from_request()
+        if key is None:
+            return
         if not os.path.isfile(_AVATAR_HTML):
             self._respond(404, {"error": "avatar.html not found"})
             return
@@ -234,6 +255,11 @@ class GatewayHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(content)))
         self.send_header("Cache-Control", "no-cache")
+        # Same-origin EventSource requests to /avatar/events carry this.
+        self.send_header(
+            "Set-Cookie",
+            f"{_AVATAR_COOKIE}={key}; Path=/avatar; HttpOnly; SameSite=Strict",
+        )
         self.end_headers()
         self.wfile.write(content)
 
@@ -241,6 +267,10 @@ class GatewayHandler(BaseHTTPRequestHandler):
         """SSE endpoint: streams emotion events to avatar browser clients."""
         if not _AVATAR_ENABLED:
             self._respond(404, {"error": "avatar not enabled"})
+            return
+        # The stream carries thoughts derived from the conversation; without
+        # a key any web page open in the user's browser could read it.
+        if self._avatar_key_from_request() is None:
             return
 
         self.send_response(200)
@@ -320,6 +350,23 @@ class GatewayHandler(BaseHTTPRequestHandler):
 
     # --- Helpers ---
 
+    def _avatar_key_from_request(self) -> str | None:
+        """Return the valid avatar key from ?key= or the cookie, else respond 401."""
+        expected = avatar_key(TOKEN) if TOKEN else None
+        candidates = parse_qs(urlsplit(self.path).query).get("key", [])
+        try:
+            morsel = SimpleCookie(self.headers.get("Cookie", "")).get(_AVATAR_COOKIE)
+        except CookieError:
+            morsel = None
+        if morsel is not None:
+            candidates.append(morsel.value)
+        if expected:
+            for candidate in candidates:
+                if hmac.compare_digest(candidate.encode(), expected.encode()):
+                    return expected
+        self._respond(401, {"error": "avatar key required (open the URL printed by the gateway)"})
+        return None
+
     def _check_auth(self) -> bool:
         auth = self.headers.get("Authorization", "")
         expected = f"Bearer {TOKEN}"
@@ -379,7 +426,7 @@ if __name__ == "__main__":
 
     # Auto-open avatar in browser when enabled
     if _AVATAR_ENABLED:
-        avatar_url = f"http://localhost:{PORT}/avatar"
+        avatar_url = f"http://localhost:{PORT}/avatar?key={avatar_key(TOKEN)}"
         print(f"Avatar: {avatar_url}")
         webbrowser.open(avatar_url)
 
