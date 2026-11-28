@@ -443,7 +443,8 @@ class TelegramChannel(AbstractChannel):
             # Build inline button for tool details if available
             inline_markup = None
             if tool_detail_items:
-                key = self._tool_details_mgr.store(tool_detail_items)
+                key = self._tool_details_mgr.store(
+                    tool_detail_items, chat_id)
                 inline_markup = self._tool_details_mgr.expand_button(key)
 
             await self.send(str_chat_id, compact,

@@ -1,6 +1,7 @@
 """Shared tool-details expand/collapse manager for Telegram handlers."""
 
 import logging
+import secrets
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.error import BadRequest
@@ -22,21 +23,22 @@ class ToolDetailsManager:
     def __init__(self, prefix: str, max_stored: int = _DEFAULT_MAX_STORED):
         self._prefix = prefix
         self._max_stored = max_stored
+        # Insertion-ordered, so the first keys are the oldest.
         self._details: dict[str, dict] = {}
-        self._counter = 0
 
     # --- Public API ---
 
-    def store(self, items: list[str]) -> str:
-        """Store tool detail items and return a lookup key."""
-        self._counter += 1
-        key = str(self._counter)
-        self._details[key] = {"items": items, "msg_ids": []}
-        if len(self._details) > self._max_stored:
-            oldest = sorted(self._details, key=int)[
-                :len(self._details) - self._max_stored]
-            for k in oldest:
-                del self._details[k]
+    def store(self, items: list[str], chat_id: int) -> str:
+        """Store tool detail items for *chat_id* and return a lookup key.
+
+        The key is random (callback data can be forged by a client, so it
+        must not be guessable) and the details are only ever shown in the
+        chat they were produced for.
+        """
+        key = secrets.token_urlsafe(9)
+        self._details[key] = {"items": items, "msg_ids": [], "chat_id": chat_id}
+        while len(self._details) > self._max_stored:
+            del self._details[next(iter(self._details))]
         return key
 
     def expand_button(self, key: str) -> InlineKeyboardMarkup:
@@ -80,8 +82,14 @@ class ToolDetailsManager:
 
     # --- Internal handlers ---
 
-    async def _handle_expand(self, query, bot, key: str) -> None:
+    def _entry_for(self, query, key: str) -> dict | None:
         entry = self._details.get(key)
+        if entry is None or entry["chat_id"] != query.message.chat_id:
+            return None
+        return entry
+
+    async def _handle_expand(self, query, bot, key: str) -> None:
+        entry = self._entry_for(query, key)
         if not entry or not entry.get("items"):
             await query.answer("Details no longer available")
             return
@@ -115,7 +123,7 @@ class ToolDetailsManager:
             pass
 
     async def _handle_collapse(self, query, bot, key: str) -> None:
-        entry = self._details.get(key)
+        entry = self._entry_for(query, key)
         if not entry or not entry.get("msg_ids"):
             await query.answer()
             return

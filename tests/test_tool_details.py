@@ -9,16 +9,18 @@ from src.channels.telegram.tool_details import ToolDetailsManager
 
 
 class TestStore:
-    def test_returns_incremental_keys(self):
+    def test_returns_unique_unguessable_keys(self):
         mgr = ToolDetailsManager("td")
-        k1 = mgr.store(["item1"])
-        k2 = mgr.store(["item2"])
-        assert k1 == "1"
-        assert k2 == "2"
+        keys = {mgr.store([f"item{i}"], 123) for i in range(20)}
+        assert len(keys) == 20
+        assert all(len(k) >= 12 for k in keys)
+        # Fits Telegram's 64-byte callback_data limit with the prefix.
+        k = next(iter(keys))
+        assert len(f"td:tclose:{k}".encode()) <= 64
 
     def test_eviction_beyond_max_stored(self):
         mgr = ToolDetailsManager("td", max_stored=3)
-        keys = [mgr.store([f"item{i}"]) for i in range(5)]
+        keys = [mgr.store([f"item{i}"], 123) for i in range(5)]
         # Only the last 3 should remain
         assert mgr._details.get(keys[0]) is None
         assert mgr._details.get(keys[1]) is None
@@ -28,7 +30,7 @@ class TestStore:
 
     def test_stored_items_are_accessible(self):
         mgr = ToolDetailsManager("td")
-        key = mgr.store(["<b>detail</b>", "plain text"])
+        key = mgr.store(["<b>detail</b>", "plain text"], 123)
         entry = mgr._details[key]
         assert entry["items"] == ["<b>detail</b>", "plain text"]
         assert entry["msg_ids"] == []
@@ -79,7 +81,7 @@ class TestHandleCallback:
     @pytest.mark.asyncio
     async def test_expand_sends_messages_and_edits_button(self):
         mgr = ToolDetailsManager("td")
-        key = mgr.store(["<b>Result</b>", "Plain text"])
+        key = mgr.store(["<b>Result</b>", "Plain text"], 123)
 
         sent_msg = MagicMock()
         sent_msg.message_id = 999
@@ -110,6 +112,29 @@ class TestHandleCallback:
         assert mgr._details[key]["msg_ids"] == [999, 999]
 
     @pytest.mark.asyncio
+    async def test_expand_from_other_chat_rejected(self):
+        mgr = ToolDetailsManager("td")
+        key = mgr.store(["<b>secret</b>"], 123)
+        query = self._make_query(f"td:tools:{key}", chat_id=456)
+        bot = AsyncMock()
+
+        assert await mgr.handle_callback(query, bot) is True
+        query.answer.assert_called_once_with("Details no longer available")
+        bot.send_message.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_collapse_from_other_chat_ignored(self):
+        mgr = ToolDetailsManager("td")
+        key = mgr.store(["item"], 123)
+        mgr._details[key]["msg_ids"] = [100]
+        query = self._make_query(f"td:tclose:{key}", chat_id=456)
+        bot = AsyncMock()
+
+        assert await mgr.handle_callback(query, bot) is True
+        bot.delete_message.assert_not_called()
+        assert mgr._details[key]["msg_ids"] == [100]
+
+    @pytest.mark.asyncio
     async def test_expand_expired_key(self):
         mgr = ToolDetailsManager("td")
         query = self._make_query("td:tools:999")
@@ -123,7 +148,7 @@ class TestHandleCallback:
     @pytest.mark.asyncio
     async def test_collapse_deletes_messages_and_restores_button(self):
         mgr = ToolDetailsManager("cc")
-        key = mgr.store(["item"])
+        key = mgr.store(["item"], 123)
         mgr._details[key]["msg_ids"] = [100, 101]
 
         bot = AsyncMock()
@@ -154,7 +179,7 @@ class TestHandleCallback:
     @pytest.mark.asyncio
     async def test_collapse_with_no_msg_ids(self):
         mgr = ToolDetailsManager("td")
-        key = mgr.store(["item"])
+        key = mgr.store(["item"], 123)
         # msg_ids is empty (never expanded)
         query = self._make_query(f"td:tclose:{key}")
         bot = AsyncMock()
@@ -167,7 +192,7 @@ class TestHandleCallback:
     @pytest.mark.asyncio
     async def test_expand_fallback_plaintext_on_bad_request(self):
         mgr = ToolDetailsManager("td")
-        key = mgr.store(["<b>bad html</b>"])
+        key = mgr.store(["<b>bad html</b>"], 123)
 
         sent_msg = MagicMock()
         sent_msg.message_id = 500
@@ -194,7 +219,7 @@ class TestHandleCallback:
     @pytest.mark.asyncio
     async def test_expand_total_failure_logs_warning(self):
         mgr = ToolDetailsManager("td")
-        key = mgr.store(["<b>bad</b>"])
+        key = mgr.store(["<b>bad</b>"], 123)
 
         bot = AsyncMock()
         bot.send_message = AsyncMock(side_effect=BadRequest("fail"))
