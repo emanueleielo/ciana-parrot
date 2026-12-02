@@ -1,5 +1,6 @@
 """Tests for src.tools.web — init_web_tools, web_search, _brave_search, _ddg_search, web_fetch."""
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -231,87 +232,100 @@ class TestDdgSearch:
 # ---------------------------------------------------------------------------
 
 class TestWebFetch:
-    @pytest.mark.asyncio
-    @patch("src.tools.web.httpx.AsyncClient")
-    async def test_html_content_to_markdown(self, MockClient):
-        mock_response = MagicMock()
-        mock_response.raise_for_status = MagicMock()
-        mock_response.headers = {"content-type": "text/html; charset=utf-8"}
-        mock_response.text = "<h1>Hello</h1><p>World</p>"
+    """web_fetch against a real httpx client on a mock transport."""
 
-        mock_cm, _ = _make_httpx_client_mock(mock_response)
-        MockClient.return_value = mock_cm
+    @staticmethod
+    def _serve(handler):
+        """Patch httpx.AsyncClient in src.tools.web to use *handler*."""
+        real_client = httpx.AsyncClient
+        transport = httpx.MockTransport(handler)
 
+        def factory(*args, **kwargs):
+            return real_client(*args, transport=transport, **kwargs)
+
+        return patch("src.tools.web.httpx.AsyncClient", side_effect=factory)
+
+    async def _fetch(self, handler, url="http://example.com"):
         init_web_tools(WebConfig(fetch_timeout=10))
-        result = await web_fetch.ainvoke({"url": "http://example.com"})
-        # markdownify should convert <h1> to something with "Hello"
+        with self._serve(handler):
+            return await web_fetch.ainvoke({"url": url})
+
+    @pytest.mark.asyncio
+    async def test_html_content_to_markdown(self):
+        result = await self._fetch(lambda req: httpx.Response(
+            200, headers={"content-type": "text/html; charset=utf-8"},
+            text="<h1>Hello</h1><p>World</p>"))
         assert "Hello" in result
         assert "World" in result
+        assert "<h1>" not in result
 
     @pytest.mark.asyncio
-    @patch("src.tools.web.httpx.AsyncClient")
-    async def test_plain_text(self, MockClient):
-        mock_response = MagicMock()
-        mock_response.raise_for_status = MagicMock()
-        mock_response.headers = {"content-type": "text/plain"}
-        mock_response.text = "plain text content"
-
-        mock_cm, _ = _make_httpx_client_mock(mock_response)
-        MockClient.return_value = mock_cm
-
-        init_web_tools(WebConfig(fetch_timeout=10))
-        result = await web_fetch.ainvoke({"url": "http://example.com/data.txt"})
+    async def test_plain_text(self):
+        result = await self._fetch(lambda req: httpx.Response(
+            200, headers={"content-type": "text/plain"}, text="plain text content"))
         assert result == "plain text content"
 
     @pytest.mark.asyncio
-    @patch("src.tools.web.httpx.AsyncClient")
-    async def test_truncation(self, MockClient):
+    async def test_truncation(self):
         long_body = "<html><body>" + "A" * 20_000 + "</body></html>"
-        mock_response = MagicMock()
-        mock_response.raise_for_status = MagicMock()
-        mock_response.headers = {"content-type": "text/html"}
-        mock_response.text = long_body
-
-        mock_cm, _ = _make_httpx_client_mock(mock_response)
-        MockClient.return_value = mock_cm
-
-        init_web_tools(WebConfig(fetch_timeout=10))
-        result = await web_fetch.ainvoke({"url": "http://example.com"})
+        result = await self._fetch(lambda req: httpx.Response(
+            200, headers={"content-type": "text/html"}, text=long_body))
         assert result.endswith("... (truncated)")
+        assert len(result) <= web_module.MAX_CONTENT_LENGTH + 20
 
     @pytest.mark.asyncio
-    @patch("src.tools.web.httpx.AsyncClient")
-    async def test_http_error(self, MockClient):
-        mock_response = MagicMock()
-        mock_response.raise_for_status.side_effect = httpx.HTTPStatusError(
-            "404 Not Found",
-            request=MagicMock(),
-            response=MagicMock(status_code=404),
-        )
+    async def test_download_is_capped(self, monkeypatch):
+        monkeypatch.setattr(web_module, "MAX_DOWNLOAD_BYTES", 1000)
+        served = {"bytes": 0}
 
-        mock_cm, _ = _make_httpx_client_mock(mock_response)
-        MockClient.return_value = mock_cm
+        async def endless():
+            while True:
+                served["bytes"] += 100
+                yield b"B" * 100
 
-        init_web_tools(WebConfig(fetch_timeout=10))
-        result = await web_fetch.ainvoke({"url": "http://example.com/missing"})
+        result = await self._fetch(lambda req: httpx.Response(
+            200, headers={"content-type": "text/plain"}, content=endless()))
+        assert result == "B" * 1000 + "\n\n... (truncated)"
+        assert served["bytes"] <= 1100
+
+    @pytest.mark.asyncio
+    async def test_charset_respected_and_bad_bytes_replaced(self):
+        result = await self._fetch(lambda req: httpx.Response(
+            200, headers={"content-type": "text/plain; charset=latin-1"},
+            content="caff\u00e8".encode("latin-1")))
+        assert result == "caff\u00e8"
+        result = await self._fetch(lambda req: httpx.Response(
+            200, headers={"content-type": "text/plain; charset=bogus"},
+            content=b"ok\xff"))
+        assert result == "ok\ufffd"
+
+    @pytest.mark.asyncio
+    async def test_http_error(self):
+        result = await self._fetch(lambda req: httpx.Response(404, text="nope"),
+                                   url="http://example.com/missing")
         assert "Error fetching" in result
 
     @pytest.mark.asyncio
-    @patch("src.tools.web.httpx.AsyncClient")
-    async def test_redirect_followed(self, MockClient):
-        """Verify that follow_redirects=True is passed to client.get()."""
-        mock_response = MagicMock()
-        mock_response.raise_for_status = MagicMock()
-        mock_response.headers = {"content-type": "text/plain"}
-        mock_response.text = "redirected content"
+    async def test_redirect_followed(self):
+        def handler(req):
+            if req.url.path == "/redirect":
+                return httpx.Response(302, headers={"location": "/final"})
+            return httpx.Response(200, headers={"content-type": "text/plain"},
+                                  text="redirected content")
 
-        mock_cm, mock_client = _make_httpx_client_mock(mock_response)
-        MockClient.return_value = mock_cm
-
-        init_web_tools(WebConfig(fetch_timeout=10))
-        result = await web_fetch.ainvoke({"url": "http://example.com/redirect"})
-        # Verify follow_redirects was passed
-        mock_client.get.assert_called_once()
-        _, kwargs = mock_client.get.call_args
-        assert kwargs.get("follow_redirects") is True
+        result = await self._fetch(handler, url="http://example.com/redirect")
         assert result == "redirected content"
+
+    @pytest.mark.asyncio
+    async def test_overall_timeout(self, monkeypatch):
+        monkeypatch.setattr(web_module, "_fetch_timeout", 0.05)
+
+        async def slow():
+            yield b"a"
+            await asyncio.sleep(1)
+            yield b"b"
+
+        with self._serve(lambda req: httpx.Response(
+                200, headers={"content-type": "text/plain"}, content=slow())):
+            result = await web_fetch.ainvoke({"url": "http://example.com"})
+        assert result == "Error fetching http://example.com: timed out"

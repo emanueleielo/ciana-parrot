@@ -1,5 +1,6 @@
 """Web search and fetch tools."""
 
+import asyncio
 import logging
 from typing import Optional
 
@@ -14,6 +15,10 @@ from ..config import WebConfig
 logger = logging.getLogger(__name__)
 
 MAX_CONTENT_LENGTH = 15_000
+# Bytes read from a web_fetch response before giving up on the rest. The
+# result is cut to MAX_CONTENT_LENGTH characters anyway; this stops a huge
+# or endless body from being buffered (and markdownified) in memory.
+MAX_DOWNLOAD_BYTES = 2_000_000
 
 # Module-level config, set by init_web_tools()
 _brave_api_key: Optional[str] = None
@@ -105,26 +110,50 @@ async def _ddg_search(query: str, max_results: int) -> str:
     )
 
 
+async def _read_capped(resp: httpx.Response, limit: int) -> tuple[str, bool]:
+    """Read at most *limit* bytes of a streamed response; return (text, truncated)."""
+    body = bytearray()
+    truncated = False
+    async for chunk in resp.aiter_bytes():
+        body += chunk
+        if len(body) > limit:
+            del body[limit:]
+            truncated = True
+            break
+    try:
+        text = body.decode(resp.charset_encoding or "utf-8", errors="replace")
+    except LookupError:  # unknown charset in Content-Type
+        text = body.decode("utf-8", errors="replace")
+    return text, truncated
+
+
+async def _fetch(url: str) -> tuple[str, str, bool]:
+    async with httpx.AsyncClient(timeout=_fetch_timeout) as client:
+        async with client.stream(
+            "GET",
+            url,
+            follow_redirects=True,
+            headers={"User-Agent": "CianaParrot/0.1"},
+        ) as resp:
+            resp.raise_for_status()
+            text, truncated = await _read_capped(resp, MAX_DOWNLOAD_BYTES)
+            return resp.headers.get("content-type", ""), text, truncated
+
+
 @tool
 async def web_fetch(url: str) -> str:
     """Fetch a URL and return its content as clean markdown."""
     try:
-        async with httpx.AsyncClient(timeout=_fetch_timeout) as client:
-            resp = await client.get(
-                url,
-                follow_redirects=True,
-                headers={"User-Agent": "CianaParrot/0.1"},
-            )
-        resp.raise_for_status()
-        content_type = resp.headers.get("content-type", "")
+        # httpx timeouts are per read; also bound the whole download so a
+        # server trickling bytes can't hold the agent turn indefinitely.
+        content_type, text, truncated = await asyncio.wait_for(
+            _fetch(url), timeout=_fetch_timeout * 2)
         if "html" in content_type:
-            md = markdownify(resp.text, strip=["script", "style", "nav", "footer"])
-            # Trim to reasonable length
-            if len(md) > MAX_CONTENT_LENGTH:
-                md = md[:MAX_CONTENT_LENGTH] + "\n\n... (truncated)"
-            return md
-        # Plain text or other
-        text = resp.text[:MAX_CONTENT_LENGTH]
+            text = markdownify(text, strip=["script", "style", "nav", "footer"])
+        if truncated or len(text) > MAX_CONTENT_LENGTH:
+            return text[:MAX_CONTENT_LENGTH] + "\n\n... (truncated)"
         return text
+    except asyncio.TimeoutError:
+        return f"Error fetching {url}: timed out"
     except Exception as e:
         return f"Error fetching {url}: {e}"
