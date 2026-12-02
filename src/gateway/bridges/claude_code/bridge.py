@@ -251,11 +251,15 @@ class ClaudeCodeBridge:
         cmd.extend(["--output-format", "stream-json", "--verbose"])
         if self._permission_mode:
             cmd.extend(["--permission-mode", self._permission_mode])
+        # Values that come from chat use --opt=value, and the prompt goes
+        # after "--", so text such as "--dangerously-skip-permissions" or
+        # "--settings ..." is passed to Claude as a prompt, never parsed as
+        # a CLI flag.
         if state.active_model:
-            cmd.extend(["--model", state.active_model])
+            cmd.append(f"--model={state.active_model}")
         if state.active_effort:
-            cmd.extend(["--effort", state.active_effort])
-        cmd.append(text)
+            cmd.append(f"--effort={state.active_effort}")
+        cmd.extend(["--", text])
         return cmd
 
     async def _execute_command(self, cmd: list[str], cwd: Optional[str] = None) -> CCResponse:

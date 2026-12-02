@@ -71,14 +71,12 @@ class TestBuildCommandFlags:
     def test_with_model(self, bridge):
         state = UserSession(active_session_id="abc123", active_model="sonnet")
         cmd = bridge._build_command("hello", state)
-        idx = cmd.index("--model")
-        assert cmd[idx + 1] == "sonnet"
+        assert "--model=sonnet" in cmd
 
     def test_with_effort(self, bridge):
         state = UserSession(active_session_id="abc123", active_effort="high")
         cmd = bridge._build_command("hello", state)
-        idx = cmd.index("--effort")
-        assert cmd[idx + 1] == "high"
+        assert "--effort=high" in cmd
 
     def test_with_both(self, bridge):
         state = UserSession(
@@ -87,10 +85,8 @@ class TestBuildCommandFlags:
             active_effort="low",
         )
         cmd = bridge._build_command("hello", state)
-        assert "--model" in cmd
-        assert "--effort" in cmd
-        assert cmd[cmd.index("--model") + 1] == "opus"
-        assert cmd[cmd.index("--effort") + 1] == "low"
+        assert "--model=opus" in cmd
+        assert "--effort=low" in cmd
 
     def test_model_effort_before_text(self, bridge):
         state = UserSession(
@@ -99,10 +95,22 @@ class TestBuildCommandFlags:
             active_effort="medium",
         )
         cmd = bridge._build_command("my prompt", state)
-        # Text should be the last argument
-        assert cmd[-1] == "my prompt"
-        assert cmd.index("--model") < len(cmd) - 1
-        assert cmd.index("--effort") < len(cmd) - 1
+        # Text should be the last argument, after the "--" separator
+        assert cmd[-2:] == ["--", "my prompt"]
+        assert cmd.index("--model=sonnet") < len(cmd) - 2
+        assert cmd.index("--effort=medium") < len(cmd) - 2
+
+    def test_flag_like_text_is_passed_as_prompt(self, bridge):
+        state = UserSession()
+        cmd = bridge._build_command("--dangerously-skip-permissions", state)
+        assert cmd[-2:] == ["--", "--dangerously-skip-permissions"]
+        assert cmd.count("--dangerously-skip-permissions") == 1
+
+    def test_flag_like_model_stays_an_option_value(self, bridge):
+        state = UserSession(active_model="--dangerously-skip-permissions")
+        cmd = bridge._build_command("hi", state)
+        assert "--model=--dangerously-skip-permissions" in cmd
+        assert "--dangerously-skip-permissions" not in cmd
 
     def test_fork_flag(self, bridge):
         state = UserSession(active_session_id="abc123")
